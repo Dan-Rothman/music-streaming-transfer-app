@@ -1,6 +1,7 @@
 import mockSpotifyService from './mockSpotifyService';
 import storageService from './storage';
 import { MOCK_SPOTIFY_CREDENTIALS } from '../data/mockSpotifyData';
+import { MOCK_SPOTIFY_CREDENTIALS_2 } from '../data/mockSpotifyData2';
 
 /**
  * Spotify Service
@@ -17,12 +18,15 @@ class SpotifyService {
 
   /**
    * Check if we should use mock data based on credentials
+   * @param {object} credentials - Optional credentials to check {clientId, clientSecret}
    */
-  shouldUseMockData() {
-    const creds = storageService.getSpotifyCredentials();
+  shouldUseMockData(credentials = null) {
+    const creds = credentials || storageService.getSpotifyCredentials();
     return (
-      creds.clientId === MOCK_SPOTIFY_CREDENTIALS.clientId &&
-      creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS.clientSecret
+      (creds.clientId === MOCK_SPOTIFY_CREDENTIALS.clientId &&
+       creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS.clientSecret) ||
+      (creds.clientId === MOCK_SPOTIFY_CREDENTIALS_2.clientId &&
+       creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS_2.clientSecret)
     );
   }
 
@@ -32,7 +36,7 @@ class SpotifyService {
    * @param {object} credentials - Optional credentials {clientId, clientSecret} to use for this authentication
    */
   async authenticate(credentials = null) {
-    if (this.shouldUseMockData()) {
+    if (this.shouldUseMockData(credentials)) {
       console.log(`🎭 Using MOCK Spotify data${this.pane ? ` (${this.pane} pane)` : ''}`);
       return await mockSpotifyService.authenticate(this.pane, credentials);
     }
