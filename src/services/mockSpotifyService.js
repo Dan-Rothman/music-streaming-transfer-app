@@ -1,27 +1,85 @@
 import { mockSpotifySongs, mockSpotifyPlaylists, MOCK_SPOTIFY_CREDENTIALS } from '../data/mockSpotifyData';
+import { mockSpotifySongs2, mockSpotifyPlaylists2, MOCK_SPOTIFY_CREDENTIALS_2 } from '../data/mockSpotifyData2';
 import storageService from './storage';
 
 /**
  * Mock Spotify Service
  * Simulates Spotify API behavior without making real API calls
- * Only works with test credentials: spottestid / spottestsecret
+ * Supports multiple test accounts:
+ * - Account 1: spottestid / spottestsecret
+ * - Account 2: spottestid2 / spottestsecret2
  */
 
 class MockSpotifyService {
   constructor() {
     this.isUsingMockData = false;
+    this.accountDataMap = new Map();
   }
 
   /**
    * Check if we should use mock data
-   * Returns true if credentials match test credentials
+   * Returns true if credentials match any test credentials
    */
   shouldUseMockData() {
     const creds = storageService.getSpotifyCredentials();
     return (
-      creds.clientId === MOCK_SPOTIFY_CREDENTIALS.clientId &&
-      creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS.clientSecret
+      (creds.clientId === MOCK_SPOTIFY_CREDENTIALS.clientId &&
+       creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS.clientSecret) ||
+      (creds.clientId === MOCK_SPOTIFY_CREDENTIALS_2.clientId &&
+       creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS_2.clientSecret)
     );
+  }
+
+  /**
+   * Get the appropriate dataset based on which credentials are used for this pane
+   */
+  getDataForPane(pane) {
+    const tokens = storageService.getSpotifyTokens(pane);
+
+    // Determine which account based on token prefix
+    if (tokens.accessToken) {
+      if (tokens.accessToken.includes('_left')) {
+        // Check if left pane is account 1 or 2
+        const stored = this.accountDataMap.get('left');
+        if (stored) return stored;
+      } else if (tokens.accessToken.includes('_right')) {
+        // Check if right pane is account 1 or 2
+        const stored = this.accountDataMap.get('right');
+        if (stored) return stored;
+      }
+    }
+
+    // Default to account 1
+    return {
+      songs: mockSpotifySongs,
+      playlists: mockSpotifyPlaylists,
+      credentials: MOCK_SPOTIFY_CREDENTIALS,
+      accountNumber: 1
+    };
+  }
+
+  /**
+   * Determine which account to use based on current credentials
+   */
+  getCurrentAccountData() {
+    const creds = storageService.getSpotifyCredentials();
+
+    if (creds.clientId === MOCK_SPOTIFY_CREDENTIALS_2.clientId &&
+        creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS_2.clientSecret) {
+      return {
+        songs: mockSpotifySongs2,
+        playlists: mockSpotifyPlaylists2,
+        credentials: MOCK_SPOTIFY_CREDENTIALS_2,
+        accountNumber: 2
+      };
+    }
+
+    return {
+      songs: mockSpotifySongs,
+      playlists: mockSpotifyPlaylists,
+      credentials: MOCK_SPOTIFY_CREDENTIALS,
+      accountNumber: 1
+    };
   }
 
   /**
@@ -35,11 +93,19 @@ class MockSpotifyService {
     // Simulate API delay
     await this.simulateDelay(500);
 
+    // Get current account data
+    const accountData = this.getCurrentAccountData();
+
+    // Store which account is used for this pane
+    if (pane) {
+      this.accountDataMap.set(pane, accountData);
+    }
+
     // Generate fake tokens with pane identifier
     const paneLabel = pane ? `_${pane}` : '';
     const mockTokens = {
-      accessToken: `mock_access_token${paneLabel}_` + Date.now(),
-      refreshToken: `mock_refresh_token${paneLabel}_` + Date.now(),
+      accessToken: `mock_access_token${paneLabel}_acc${accountData.accountNumber}_` + Date.now(),
+      refreshToken: `mock_refresh_token${paneLabel}_acc${accountData.accountNumber}_` + Date.now(),
       expiresIn: 3600 // 1 hour
     };
 
@@ -74,7 +140,8 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(800);
 
-    const likedSongs = mockSpotifySongs.filter(song => song.isLiked);
+    const data = this.getDataForPane(pane);
+    const likedSongs = data.songs.filter(song => song.isLiked);
 
     return {
       items: likedSongs.map(song => ({
@@ -97,13 +164,15 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(600);
 
+    const data = this.getDataForPane(pane);
+
     return {
-      items: mockSpotifyPlaylists.map(playlist => ({
+      items: data.playlists.map(playlist => ({
         id: playlist.id,
         name: playlist.name,
-        tracks: { total: this.getPlaylistTrackCount(playlist.name) }
+        tracks: { total: this.getPlaylistTrackCount(playlist.name, data.songs) }
       })),
-      total: mockSpotifyPlaylists.length
+      total: data.playlists.length
     };
   }
 
@@ -114,12 +183,13 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(700);
 
-    const playlist = mockSpotifyPlaylists.find(pl => pl.id === playlistId);
+    const data = this.getDataForPane(pane);
+    const playlist = data.playlists.find(pl => pl.id === playlistId);
     if (!playlist) {
       throw new Error('Playlist not found');
     }
 
-    const playlistTracks = mockSpotifySongs.filter(song =>
+    const playlistTracks = data.songs.filter(song =>
       song.inPlaylist && song.playlistNames.includes(playlist.name)
     );
 
@@ -144,8 +214,10 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(1000);
 
+    const data = this.getDataForPane(pane);
+
     // Get songs that are either liked or in a playlist
-    const allSongs = mockSpotifySongs.filter(song => song.isLiked || song.inPlaylist);
+    const allSongs = data.songs.filter(song => song.isLiked || song.inPlaylist);
 
     return allSongs.map(song => ({
       id: song.id,
@@ -166,10 +238,11 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(400);
 
+    const data = this.getDataForPane(pane);
     const lowerQuery = query.toLowerCase();
 
     // Search in songs that are liked or in playlists
-    const searchResults = mockSpotifySongs
+    const searchResults = data.songs
       .filter(song => song.isLiked || song.inPlaylist)
       .filter(song =>
         song.title.toLowerCase().includes(lowerQuery) ||
@@ -196,11 +269,12 @@ class MockSpotifyService {
     this.ensureMockMode();
     await this.simulateDelay(300);
 
+    const data = this.getDataForPane(pane);
     const paneLabel = pane ? ` (${pane} pane)` : '';
     return {
-      id: `mock_user_${pane || 'default'}_123`,
-      display_name: `Test User${paneLabel}`,
-      email: `testuser${pane ? '_' + pane : ''}@example.com`,
+      id: `mock_user_acc${data.accountNumber}_${pane || 'default'}_123`,
+      display_name: `Test Account ${data.accountNumber}${paneLabel}`,
+      email: `testuser${data.accountNumber}${pane ? '_' + pane : ''}@example.com`,
       product: 'premium'
     };
   }
@@ -208,8 +282,8 @@ class MockSpotifyService {
   /**
    * Helper: Get count of tracks in a playlist
    */
-  getPlaylistTrackCount(playlistName) {
-    return mockSpotifySongs.filter(song =>
+  getPlaylistTrackCount(playlistName, songs) {
+    return songs.filter(song =>
       song.inPlaylist && song.playlistNames.includes(playlistName)
     ).length;
   }

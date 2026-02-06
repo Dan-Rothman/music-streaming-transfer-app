@@ -2,6 +2,38 @@
 
 A free, client-side web application for transferring songs, playlists, and favorites between different music streaming services.
 
+## 🧪 Test Accounts
+
+The application includes mock Spotify data for testing. Use these credentials to test dual-account functionality:
+
+### Test Account 1
+- **Client ID:** `spottestid`
+- **Client Secret:** `spottestsecret`
+- **Library:** 70 songs total
+  - 50 liked songs (30 also in playlists, 20 only liked)
+  - 20 songs in playlists only
+- **Playlists:** 8 playlists (Chill Vibes, Workout Mix, Study Focus, Night Driving, Summer Hits 2024, Acoustic Favorites, Epic Anthems, Morning Routine)
+
+### Test Account 2
+- **Client ID:** `spottestid2`
+- **Client Secret:** `spottestsecret2`
+- **Library:** 80 songs total
+  - 55 liked songs (25 also in playlists, 30 only liked)
+  - 25 songs in playlists only
+- **Playlists:** 8 playlists (Chill Zone, Gym Pump, Focus Flow, Road Trip, Party Mix, Morning Motivation, Energy Boost, Happy Tunes)
+
+### How to Use Test Accounts
+
+1. Click "Setup Credentials" in the top bar
+2. Enter one of the test account credentials above
+3. Click "Save Spotify Credentials"
+4. Select "Spotify" from the service dropdown
+5. Click "Connect"
+
+You can connect **different accounts in each pane** to test transfers between accounts!
+
+---
+
 ## UI/UX Development Environment Setup ✅
 
 The UI/UX development environment has been successfully configured!
