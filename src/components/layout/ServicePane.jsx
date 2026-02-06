@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { FaSpotify, FaHeart, FaList, FaCheckCircle } from 'react-icons/fa';
-import spotifyService from '../../services/spotifyService';
+import { createSpotifyService } from '../../services/spotifyService';
 import storageService from '../../services/storage';
 
 const ServicePane = ({ side = 'left' }) => {
+  // Create pane-specific Spotify service instance
+  const spotifyService = useMemo(() => createSpotifyService(side), [side]);
+
   const [selectedService, setSelectedService] = useState('');
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -13,6 +16,7 @@ const ServicePane = ({ side = 'left' }) => {
   const [selectedSongs, setSelectedSongs] = useState(new Set());
   const [error, setError] = useState('');
   const [lastClickedIndex, setLastClickedIndex] = useState(null);
+  const [connectedUser, setConnectedUser] = useState(null);
 
   // Check if service is already connected on mount
   useEffect(() => {
@@ -70,6 +74,7 @@ const ServicePane = ({ side = 'left' }) => {
     const service = e.target.value;
     setSelectedService(service);
     setIsConnected(false);
+    setConnectedUser(null);
     setSongs([]);
     setFilteredSongs([]);
     setSelectedSongs(new Set());
@@ -119,6 +124,11 @@ const ServicePane = ({ side = 'left' }) => {
 
   const loadSpotifyData = async () => {
     try {
+      // Fetch user profile
+      const profile = await spotifyService.getUserProfile();
+      setConnectedUser(profile);
+
+      // Fetch songs
       const allSongs = await spotifyService.getAllSongs();
       setSongs(allSongs);
       setFilteredSongs(allSongs);
@@ -137,6 +147,7 @@ const ServicePane = ({ side = 'left' }) => {
   const handleDisconnect = () => {
     spotifyService.disconnect();
     setIsConnected(false);
+    setConnectedUser(null);
     setSongs([]);
     setFilteredSongs([]);
     setSelectedSongs(new Set());
@@ -220,6 +231,15 @@ const ServicePane = ({ side = 'left' }) => {
             >
               Disconnect
             </button>
+          )}
+
+          {/* Connected User Info */}
+          {isConnected && connectedUser && (
+            <div className="bg-green-900/30 border border-green-700 rounded px-3 py-2">
+              <p className="text-xs text-green-300">
+                ✓ Connected as: {connectedUser.display_name || connectedUser.email}
+              </p>
+            </div>
           )}
 
           {/* Mock Mode Indicator */}

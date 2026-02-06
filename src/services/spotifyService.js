@@ -9,9 +9,10 @@ import { MOCK_SPOTIFY_CREDENTIALS } from '../data/mockSpotifyData';
  */
 
 class SpotifyService {
-  constructor() {
+  constructor(pane = null) {
     this.baseUrl = 'https://api.spotify.com/v1';
     this.authUrl = 'https://accounts.spotify.com';
+    this.pane = pane; // 'left', 'right', or null for default
   }
 
   /**
@@ -31,8 +32,8 @@ class SpotifyService {
    */
   async authenticate() {
     if (this.shouldUseMockData()) {
-      console.log('🎭 Using MOCK Spotify data');
-      return await mockSpotifyService.authenticate();
+      console.log(`🎭 Using MOCK Spotify data${this.pane ? ` (${this.pane} pane)` : ''}`);
+      return await mockSpotifyService.authenticate(this.pane);
     }
 
     // TODO: Implement real Spotify OAuth flow
@@ -74,7 +75,7 @@ class SpotifyService {
    */
   async getLikedSongs() {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.getLikedSongs();
+      return await mockSpotifyService.getLikedSongs(this.pane);
     }
 
     // TODO: Implement real API call
@@ -86,7 +87,7 @@ class SpotifyService {
    */
   async getUserPlaylists() {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.getUserPlaylists();
+      return await mockSpotifyService.getUserPlaylists(this.pane);
     }
 
     // TODO: Implement real API call
@@ -98,7 +99,7 @@ class SpotifyService {
    */
   async getPlaylistTracks(playlistId) {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.getPlaylistTracks(playlistId);
+      return await mockSpotifyService.getPlaylistTracks(playlistId, this.pane);
     }
 
     // TODO: Implement real API call
@@ -110,7 +111,7 @@ class SpotifyService {
    */
   async getAllSongs() {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.getAllSongs();
+      return await mockSpotifyService.getAllSongs(this.pane);
     }
 
     // TODO: Implement real API call
@@ -122,7 +123,7 @@ class SpotifyService {
    */
   async searchSongs(query) {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.searchSongs(query);
+      return await mockSpotifyService.searchSongs(query, this.pane);
     }
 
     // TODO: Implement real API call
@@ -134,7 +135,7 @@ class SpotifyService {
    */
   async getUserProfile() {
     if (this.shouldUseMockData()) {
-      return await mockSpotifyService.getUserProfile();
+      return await mockSpotifyService.getUserProfile(this.pane);
     }
 
     // TODO: Implement real API call
@@ -146,10 +147,10 @@ class SpotifyService {
    */
   isConnected() {
     if (this.shouldUseMockData()) {
-      return mockSpotifyService.isConnected();
+      return mockSpotifyService.isConnected(this.pane);
     }
 
-    return storageService.isSpotifyTokenValid();
+    return storageService.isSpotifyTokenValid(this.pane);
   }
 
   /**
@@ -157,9 +158,9 @@ class SpotifyService {
    */
   disconnect() {
     if (this.shouldUseMockData()) {
-      mockSpotifyService.disconnect();
+      mockSpotifyService.disconnect(this.pane);
     } else {
-      storageService.clearSpotifyTokens();
+      storageService.clearSpotifyTokens(this.pane);
     }
   }
 
@@ -180,6 +181,19 @@ class SpotifyService {
   isMockMode() {
     return this.shouldUseMockData();
   }
+
+  /**
+   * Get pane identifier
+   */
+  getPane() {
+    return this.pane;
+  }
 }
 
+// Export factory function for creating pane-specific instances
+export const createSpotifyService = (pane = null) => {
+  return new SpotifyService(pane);
+};
+
+// Export default instance for backward compatibility
 export default new SpotifyService();

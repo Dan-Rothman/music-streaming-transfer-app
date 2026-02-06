@@ -12,7 +12,7 @@ const STORAGE_KEYS = {
   QOBUZ_APP_SECRET: 'qobuz_app_secret',
   USER_PREFERENCES: 'user_preferences',
 
-  // Session storage (sessionStorage)
+  // Session storage (sessionStorage) - with pane support (left/right)
   SPOTIFY_ACCESS_TOKEN: 'spotify_access_token',
   SPOTIFY_REFRESH_TOKEN: 'spotify_refresh_token',
   SPOTIFY_TOKEN_EXPIRY: 'spotify_token_expiry',
@@ -20,6 +20,11 @@ const STORAGE_KEYS = {
   QOBUZ_USER_AUTH_TOKEN: 'qobuz_user_auth_token',
   LIBRARY_CACHE: 'library_cache',
   TRANSFER_STATE: 'transfer_state'
+};
+
+// Helper to create pane-specific keys
+const getPaneKey = (baseKey, pane) => {
+  return pane ? `${baseKey}_${pane}` : baseKey;
 };
 
 class StorageService {
@@ -75,30 +80,30 @@ class StorageService {
 
   // ========== Spotify Tokens (Session) ==========
 
-  setSpotifyTokens(accessToken, refreshToken, expiresIn) {
+  setSpotifyTokens(accessToken, refreshToken, expiresIn, pane = null) {
     const expiryTime = Date.now() + (expiresIn * 1000);
-    sessionStorage.setItem(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, accessToken);
-    sessionStorage.setItem(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, refreshToken);
-    sessionStorage.setItem(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, expiryTime.toString());
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane), accessToken);
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane), refreshToken);
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane), expiryTime.toString());
   }
 
-  getSpotifyTokens() {
+  getSpotifyTokens(pane = null) {
     return {
-      accessToken: sessionStorage.getItem(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN),
-      refreshToken: sessionStorage.getItem(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN),
-      expiryTime: parseInt(sessionStorage.getItem(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY) || '0')
+      accessToken: sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane)),
+      refreshToken: sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane)),
+      expiryTime: parseInt(sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane)) || '0')
     };
   }
 
-  isSpotifyTokenValid() {
-    const { accessToken, expiryTime } = this.getSpotifyTokens();
+  isSpotifyTokenValid(pane = null) {
+    const { accessToken, expiryTime } = this.getSpotifyTokens(pane);
     return !!(accessToken && expiryTime > Date.now());
   }
 
-  clearSpotifyTokens() {
-    sessionStorage.removeItem(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN);
-    sessionStorage.removeItem(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN);
-    sessionStorage.removeItem(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY);
+  clearSpotifyTokens(pane = null) {
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane));
   }
 
   // ========== Qobuz Tokens (Session) ==========

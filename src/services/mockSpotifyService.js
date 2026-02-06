@@ -27,7 +27,7 @@ class MockSpotifyService {
   /**
    * Mock authentication - returns fake access token
    */
-  async authenticate() {
+  async authenticate(pane = null) {
     if (!this.shouldUseMockData()) {
       throw new Error('Mock service only works with test credentials');
     }
@@ -35,18 +35,20 @@ class MockSpotifyService {
     // Simulate API delay
     await this.simulateDelay(500);
 
-    // Generate fake tokens
+    // Generate fake tokens with pane identifier
+    const paneLabel = pane ? `_${pane}` : '';
     const mockTokens = {
-      accessToken: 'mock_access_token_' + Date.now(),
-      refreshToken: 'mock_refresh_token_' + Date.now(),
+      accessToken: `mock_access_token${paneLabel}_` + Date.now(),
+      refreshToken: `mock_refresh_token${paneLabel}_` + Date.now(),
       expiresIn: 3600 // 1 hour
     };
 
-    // Store tokens
+    // Store tokens with pane
     storageService.setSpotifyTokens(
       mockTokens.accessToken,
       mockTokens.refreshToken,
-      mockTokens.expiresIn
+      mockTokens.expiresIn,
+      pane
     );
 
     this.isUsingMockData = true;
@@ -68,7 +70,7 @@ class MockSpotifyService {
   /**
    * Mock: Get all liked/saved songs
    */
-  async getLikedSongs() {
+  async getLikedSongs(pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(800);
 
@@ -91,7 +93,7 @@ class MockSpotifyService {
   /**
    * Mock: Get user's playlists
    */
-  async getUserPlaylists() {
+  async getUserPlaylists(pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(600);
 
@@ -108,7 +110,7 @@ class MockSpotifyService {
   /**
    * Mock: Get tracks from a specific playlist
    */
-  async getPlaylistTracks(playlistId) {
+  async getPlaylistTracks(playlistId, pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(700);
 
@@ -138,7 +140,7 @@ class MockSpotifyService {
   /**
    * Mock: Get all songs (liked + playlists combined)
    */
-  async getAllSongs() {
+  async getAllSongs(pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(1000);
 
@@ -160,7 +162,7 @@ class MockSpotifyService {
   /**
    * Mock: Search songs
    */
-  async searchSongs(query) {
+  async searchSongs(query, pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(400);
 
@@ -190,14 +192,15 @@ class MockSpotifyService {
   /**
    * Mock: Get user profile
    */
-  async getUserProfile() {
+  async getUserProfile(pane = null) {
     this.ensureMockMode();
     await this.simulateDelay(300);
 
+    const paneLabel = pane ? ` (${pane} pane)` : '';
     return {
-      id: 'mock_user_123',
-      display_name: 'Test User',
-      email: 'testuser@example.com',
+      id: `mock_user_${pane || 'default'}_123`,
+      display_name: `Test User${paneLabel}`,
+      email: `testuser${pane ? '_' + pane : ''}@example.com`,
       product: 'premium'
     };
   }
@@ -230,15 +233,15 @@ class MockSpotifyService {
   /**
    * Check if user is connected (has valid tokens)
    */
-  isConnected() {
-    return storageService.isSpotifyTokenValid() && this.shouldUseMockData();
+  isConnected(pane = null) {
+    return storageService.isSpotifyTokenValid(pane) && this.shouldUseMockData();
   }
 
   /**
    * Disconnect (clear tokens)
    */
-  disconnect() {
-    storageService.clearSpotifyTokens();
+  disconnect(pane = null) {
+    storageService.clearSpotifyTokens(pane);
     this.isUsingMockData = false;
   }
 
