@@ -29,11 +29,12 @@ class SpotifyService {
   /**
    * Authenticate with Spotify
    * Routes to mock or real auth based on credentials
+   * @param {object} credentials - Optional credentials {clientId, clientSecret} to use for this authentication
    */
-  async authenticate() {
+  async authenticate(credentials = null) {
     if (this.shouldUseMockData()) {
       console.log(`🎭 Using MOCK Spotify data${this.pane ? ` (${this.pane} pane)` : ''}`);
-      return await mockSpotifyService.authenticate(this.pane);
+      return await mockSpotifyService.authenticate(this.pane, credentials);
     }
 
     // TODO: Implement real Spotify OAuth flow

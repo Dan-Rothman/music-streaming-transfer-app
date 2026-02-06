@@ -34,13 +34,7 @@ const ServicePane = ({ side = 'left' }) => {
           setSelectedProfileId(activeProfileId);
           setSelectedProfile(profile);
 
-          // Set credentials for this profile
-          storageService.setSpotifyCredentials(
-            profile.credentials.clientId,
-            profile.credentials.clientSecret
-          );
-
-          // Check if already connected
+          // Check if already connected (has valid tokens for this pane)
           if (spotifyService.isConnected()) {
             setIsConnected(true);
             loadSpotifyData();
@@ -111,14 +105,7 @@ const ServicePane = ({ side = 'left' }) => {
     if (profileId) {
       const profile = profiles.find(p => p.id === profileId);
       setSelectedProfile(profile);
-
-      // Set credentials for this profile
-      if (profile) {
-        storageService.setSpotifyCredentials(
-          profile.credentials.clientId,
-          profile.credentials.clientSecret
-        );
-      }
+      console.log(`🔧 Selected profile "${profile?.name}" (${side} pane)`);
     } else {
       setSelectedProfile(null);
     }
@@ -154,16 +141,24 @@ const ServicePane = ({ side = 'left' }) => {
     setError('');
 
     try {
-      // Check if credentials are set
-      const creds = storageService.getSpotifyCredentials();
-      if (!creds.clientId || !creds.clientSecret) {
-        setError('Please set up Spotify credentials first (Setup Credentials button in top bar)');
+      // Check if we have a selected profile with credentials
+      if (!selectedProfile || !selectedProfile.credentials) {
+        setError('Please select a profile first');
         setIsConnecting(false);
         return;
       }
 
-      // Authenticate
-      await spotifyService.authenticate();
+      const credentials = selectedProfile.credentials;
+      if (!credentials.clientId || !credentials.clientSecret) {
+        setError('Profile credentials are incomplete');
+        setIsConnecting(false);
+        return;
+      }
+
+      console.log(`🔌 Connecting to Spotify (${side} pane) with profile: ${selectedProfile.name}`);
+
+      // Authenticate with the profile's credentials
+      await spotifyService.authenticate(credentials);
       setIsConnected(true);
 
       // Load data

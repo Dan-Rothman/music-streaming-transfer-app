@@ -64,8 +64,18 @@ class MockSpotifyService {
   getCurrentAccountData() {
     const creds = storageService.getSpotifyCredentials();
 
+    console.log('🔍 getCurrentAccountData - Checking credentials:', {
+      clientId: creds.clientId,
+      clientSecret: creds.clientSecret,
+      expectedAccount2ClientId: MOCK_SPOTIFY_CREDENTIALS_2.clientId,
+      expectedAccount2ClientSecret: MOCK_SPOTIFY_CREDENTIALS_2.clientSecret,
+      isAccount2: creds.clientId === MOCK_SPOTIFY_CREDENTIALS_2.clientId &&
+                  creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS_2.clientSecret
+    });
+
     if (creds.clientId === MOCK_SPOTIFY_CREDENTIALS_2.clientId &&
         creds.clientSecret === MOCK_SPOTIFY_CREDENTIALS_2.clientSecret) {
+      console.log('✅ Using Account 2 data');
       return {
         songs: mockSpotifySongs2,
         playlists: mockSpotifyPlaylists2,
@@ -74,6 +84,7 @@ class MockSpotifyService {
       };
     }
 
+    console.log('✅ Using Account 1 data');
     return {
       songs: mockSpotifySongs,
       playlists: mockSpotifyPlaylists,
@@ -84,9 +95,22 @@ class MockSpotifyService {
 
   /**
    * Mock authentication - returns fake access token
+   * @param {string} pane - The pane identifier ('left' or 'right')
+   * @param {object} credentials - Optional credentials {clientId, clientSecret} to use
    */
-  async authenticate(pane = null) {
+  async authenticate(pane = null, credentials = null) {
+    // If credentials are provided, temporarily set them for authentication
+    const originalCreds = credentials ? storageService.getSpotifyCredentials() : null;
+    if (credentials) {
+      console.log(`🔑 Authenticating with provided credentials (${pane} pane):`, credentials);
+      storageService.setSpotifyCredentials(credentials.clientId, credentials.clientSecret);
+    }
+
     if (!this.shouldUseMockData()) {
+      // Restore original credentials if we changed them
+      if (originalCreds) {
+        storageService.setSpotifyCredentials(originalCreds.clientId, originalCreds.clientSecret);
+      }
       throw new Error('Mock service only works with test credentials');
     }
 
@@ -118,6 +142,11 @@ class MockSpotifyService {
     );
 
     this.isUsingMockData = true;
+
+    // Restore original credentials if we changed them
+    if (originalCreds) {
+      storageService.setSpotifyCredentials(originalCreds.clientId, originalCreds.clientSecret);
+    }
 
     return mockTokens;
   }
