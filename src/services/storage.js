@@ -6,10 +6,11 @@
 
 const STORAGE_KEYS = {
   // Persistent storage (localStorage)
-  SPOTIFY_CLIENT_ID: 'spotify_client_id',
-  SPOTIFY_CLIENT_SECRET: 'spotify_client_secret',
-  QOBUZ_APP_ID: 'qobuz_app_id',
-  QOBUZ_APP_SECRET: 'qobuz_app_secret',
+  CREDENTIAL_PROFILES: 'credential_profiles', // New: stores all credential profiles
+  SPOTIFY_CLIENT_ID: 'spotify_client_id', // Legacy: kept for backwards compatibility
+  SPOTIFY_CLIENT_SECRET: 'spotify_client_secret', // Legacy
+  QOBUZ_APP_ID: 'qobuz_app_id', // Legacy
+  QOBUZ_APP_SECRET: 'qobuz_app_secret', // Legacy
   USER_PREFERENCES: 'user_preferences',
 
   // Session storage (sessionStorage) - with pane support (left/right)
@@ -76,6 +77,99 @@ class StorageService {
     localStorage.removeItem(STORAGE_KEYS.QOBUZ_APP_ID);
     localStorage.removeItem(STORAGE_KEYS.QOBUZ_APP_SECRET);
     this.clearQobuzTokens();
+  }
+
+  // ========== Credential Profiles ==========
+
+  /**
+   * Get all credential profiles
+   * @returns {Array} Array of profile objects {id, name, service, credentials}
+   */
+  getProfiles() {
+    const profiles = localStorage.getItem(STORAGE_KEYS.CREDENTIAL_PROFILES);
+    return profiles ? JSON.parse(profiles) : [];
+  }
+
+  /**
+   * Save a new credential profile
+   * @param {string} name - Profile name (e.g., "Work Account")
+   * @param {string} service - Service type ("spotify" or "qobuz")
+   * @param {object} credentials - Credentials object {clientId, clientSecret} or {appId, appSecret}
+   * @returns {object} The created profile
+   */
+  saveProfile(name, service, credentials) {
+    const profiles = this.getProfiles();
+    const newProfile = {
+      id: Date.now().toString(),
+      name,
+      service,
+      credentials,
+      createdAt: new Date().toISOString()
+    };
+    profiles.push(newProfile);
+    localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(profiles));
+    return newProfile;
+  }
+
+  /**
+   * Get a specific profile by ID
+   * @param {string} profileId - Profile ID
+   * @returns {object|null} Profile object or null
+   */
+  getProfile(profileId) {
+    const profiles = this.getProfiles();
+    return profiles.find(p => p.id === profileId) || null;
+  }
+
+  /**
+   * Delete a profile
+   * @param {string} profileId - Profile ID to delete
+   */
+  deleteProfile(profileId) {
+    const profiles = this.getProfiles();
+    const filtered = profiles.filter(p => p.id !== profileId);
+    localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(filtered));
+  }
+
+  /**
+   * Update an existing profile
+   * @param {string} profileId - Profile ID
+   * @param {object} updates - Fields to update {name, credentials}
+   */
+  updateProfile(profileId, updates) {
+    const profiles = this.getProfiles();
+    const index = profiles.findIndex(p => p.id === profileId);
+    if (index !== -1) {
+      profiles[index] = { ...profiles[index], ...updates };
+      localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(profiles));
+    }
+  }
+
+  /**
+   * Set active profile for a pane (temporary - for current session)
+   * This is used to remember which profile is loaded in each pane
+   * @param {string} pane - 'left' or 'right'
+   * @param {string} profileId - Profile ID
+   */
+  setActiveProfile(pane, profileId) {
+    sessionStorage.setItem(`active_profile_${pane}`, profileId);
+  }
+
+  /**
+   * Get active profile for a pane
+   * @param {string} pane - 'left' or 'right'
+   * @returns {string|null} Profile ID or null
+   */
+  getActiveProfile(pane) {
+    return sessionStorage.getItem(`active_profile_${pane}`);
+  }
+
+  /**
+   * Clear active profile for a pane
+   * @param {string} pane - 'left' or 'right'
+   */
+  clearActiveProfile(pane) {
+    sessionStorage.removeItem(`active_profile_${pane}`);
   }
 
   // ========== Spotify Tokens (Session) ==========

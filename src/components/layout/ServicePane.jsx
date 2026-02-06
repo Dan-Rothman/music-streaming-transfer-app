@@ -7,7 +7,9 @@ const ServicePane = ({ side = 'left' }) => {
   // Create pane-specific Spotify service instance
   const spotifyService = useMemo(() => createSpotifyService(side), [side]);
 
-  const [selectedService, setSelectedService] = useState('');
+  const [profiles, setProfiles] = useState([]);
+  const [selectedProfileId, setSelectedProfileId] = useState('');
+  const [selectedProfile, setSelectedProfile] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [songs, setSongs] = useState([]);
@@ -18,13 +20,45 @@ const ServicePane = ({ side = 'left' }) => {
   const [lastClickedIndex, setLastClickedIndex] = useState(null);
   const [connectedUser, setConnectedUser] = useState(null);
 
-  // Check if service is already connected on mount
+  // Load profiles on mount
   useEffect(() => {
-    if (selectedService === 'spotify' && spotifyService.isConnected()) {
-      setIsConnected(true);
-      loadSpotifyData();
-    }
-  }, [selectedService]);
+    const loadProfiles = () => {
+      const loadedProfiles = storageService.getProfiles();
+      setProfiles(loadedProfiles);
+
+      // Check if there's an active profile for this pane
+      const activeProfileId = storageService.getActiveProfile(side);
+      if (activeProfileId) {
+        const profile = loadedProfiles.find(p => p.id === activeProfileId);
+        if (profile) {
+          setSelectedProfileId(activeProfileId);
+          setSelectedProfile(profile);
+
+          // Set credentials for this profile
+          storageService.setSpotifyCredentials(
+            profile.credentials.clientId,
+            profile.credentials.clientSecret
+          );
+
+          // Check if already connected
+          if (spotifyService.isConnected()) {
+            setIsConnected(true);
+            loadSpotifyData();
+          }
+        }
+      }
+    };
+
+    loadProfiles();
+
+    // Listen for profile updates
+    const handleProfilesUpdated = () => {
+      loadProfiles();
+    };
+
+    window.addEventListener('profilesUpdated', handleProfilesUpdated);
+    return () => window.removeEventListener('profilesUpdated', handleProfilesUpdated);
+  }, [side, spotifyService]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -70,9 +104,26 @@ const ServicePane = ({ side = 'left' }) => {
     setLastClickedIndex(null);
   }, [searchQuery, songs]);
 
-  const handleServiceChange = (e) => {
-    const service = e.target.value;
-    setSelectedService(service);
+  const handleProfileChange = (e) => {
+    const profileId = e.target.value;
+    setSelectedProfileId(profileId);
+
+    if (profileId) {
+      const profile = profiles.find(p => p.id === profileId);
+      setSelectedProfile(profile);
+
+      // Set credentials for this profile
+      if (profile) {
+        storageService.setSpotifyCredentials(
+          profile.credentials.clientId,
+          profile.credentials.clientSecret
+        );
+      }
+    } else {
+      setSelectedProfile(null);
+    }
+
+    // Reset connection state
     setIsConnected(false);
     setConnectedUser(null);
     setSongs([]);
@@ -83,14 +134,17 @@ const ServicePane = ({ side = 'left' }) => {
   };
 
   const handleConnect = async () => {
-    if (!selectedService) {
-      setError('Please select a service first');
+    if (!selectedProfile) {
+      setError('Please select a profile first');
       return;
     }
 
-    if (selectedService === 'spotify') {
+    // Store active profile for this pane
+    storageService.setActiveProfile(side, selectedProfileId);
+
+    if (selectedProfile.service === 'spotify') {
       await connectToSpotify();
-    } else if (selectedService === 'qobuz') {
+    } else if (selectedProfile.service === 'qobuz') {
       setError('Qobuz integration coming soon');
     }
   };
@@ -146,6 +200,7 @@ const ServicePane = ({ side = 'left' }) => {
 
   const handleDisconnect = () => {
     spotifyService.disconnect();
+    storageService.clearActiveProfile(side);
     setIsConnected(false);
     setConnectedUser(null);
     setSongs([]);
@@ -196,23 +251,28 @@ const ServicePane = ({ side = 'left' }) => {
       {/* Service Header */}
       <div className="bg-gray-800 border-b border-gray-700 p-4">
         <div className="space-y-3">
-          {/* Service Selector */}
+          {/* Profile Selector */}
           <select
-            value={selectedService}
-            onChange={handleServiceChange}
+            value={selectedProfileId}
+            onChange={handleProfileChange}
             disabled={isConnected}
             className="w-full bg-gray-700 text-gray-100 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <option value="">Select Service</option>
-            <option value="spotify">Spotify</option>
-            <option value="qobuz">Qobuz</option>
+            <option value="">
+              {profiles.length === 0 ? 'No profiles loaded' : 'Select Profile'}
+            </option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {profile.name} ({profile.service.charAt(0).toUpperCase() + profile.service.slice(1)})
+              </option>
+            ))}
           </select>
 
           {/* Connect/Disconnect Button */}
           {!isConnected ? (
             <button
               onClick={handleConnect}
-              disabled={!selectedService || isConnecting}
+              disabled={!selectedProfileId || isConnecting}
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
             >
               {isConnecting ? (
