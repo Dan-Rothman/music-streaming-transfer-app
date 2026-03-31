@@ -6,17 +6,16 @@
 
 const STORAGE_KEYS = {
   // Persistent storage (localStorage)
-  CREDENTIAL_PROFILES: 'credential_profiles', // New: stores all credential profiles
-  SPOTIFY_CLIENT_ID: 'spotify_client_id', // Legacy: kept for backwards compatibility
-  SPOTIFY_CLIENT_SECRET: 'spotify_client_secret', // Legacy
-  QOBUZ_APP_ID: 'qobuz_app_id', // Legacy
-  QOBUZ_APP_SECRET: 'qobuz_app_secret', // Legacy
+  CREDENTIAL_PROFILES: 'credential_profiles', // Stores Qobuz profiles (Spotify uses PKCE OAuth)
+  QOBUZ_APP_ID: 'qobuz_app_id',
+  QOBUZ_APP_SECRET: 'qobuz_app_secret',
   USER_PREFERENCES: 'user_preferences',
 
   // Session storage (sessionStorage) - with pane support (left/right)
   SPOTIFY_ACCESS_TOKEN: 'spotify_access_token',
   SPOTIFY_REFRESH_TOKEN: 'spotify_refresh_token',
   SPOTIFY_TOKEN_EXPIRY: 'spotify_token_expiry',
+  SPOTIFY_PANE_USER: 'spotify_pane_user', // cached user profile per pane
   QOBUZ_ACCESS_TOKEN: 'qobuz_access_token',
   QOBUZ_USER_AUTH_TOKEN: 'qobuz_user_auth_token',
   LIBRARY_CACHE: 'library_cache',
@@ -29,31 +28,6 @@ const getPaneKey = (baseKey, pane) => {
 };
 
 class StorageService {
-  // ========== Spotify Credentials ==========
-
-  setSpotifyCredentials(clientId, clientSecret) {
-    localStorage.setItem(STORAGE_KEYS.SPOTIFY_CLIENT_ID, clientId);
-    localStorage.setItem(STORAGE_KEYS.SPOTIFY_CLIENT_SECRET, clientSecret);
-  }
-
-  getSpotifyCredentials() {
-    return {
-      clientId: localStorage.getItem(STORAGE_KEYS.SPOTIFY_CLIENT_ID),
-      clientSecret: localStorage.getItem(STORAGE_KEYS.SPOTIFY_CLIENT_SECRET)
-    };
-  }
-
-  hasSpotifyCredentials() {
-    const { clientId, clientSecret } = this.getSpotifyCredentials();
-    return !!(clientId && clientSecret);
-  }
-
-  clearSpotifyCredentials() {
-    localStorage.removeItem(STORAGE_KEYS.SPOTIFY_CLIENT_ID);
-    localStorage.removeItem(STORAGE_KEYS.SPOTIFY_CLIENT_SECRET);
-    this.clearSpotifyTokens();
-  }
-
   // ========== Qobuz Credentials ==========
 
   setQobuzCredentials(appId, appSecret) {
@@ -177,7 +151,9 @@ class StorageService {
   setSpotifyTokens(accessToken, refreshToken, expiresIn, pane = null) {
     const expiryTime = Date.now() + (expiresIn * 1000);
     sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane), accessToken);
-    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane), refreshToken);
+    if (refreshToken) {
+      sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane), refreshToken);
+    }
     sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane), expiryTime.toString());
   }
 
@@ -198,6 +174,16 @@ class StorageService {
     sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane));
     sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane));
     sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_PANE_USER, pane));
+  }
+
+  setCachedSpotifyUser(user, pane = null) {
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_PANE_USER, pane), JSON.stringify(user));
+  }
+
+  getCachedSpotifyUser(pane = null) {
+    const raw = sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_PANE_USER, pane));
+    return raw ? JSON.parse(raw) : null;
   }
 
   // ========== Qobuz Tokens (Session) ==========
