@@ -1,167 +1,157 @@
 /**
  * Storage service for managing credentials and app data
- * Uses localStorage for persistent storage (API credentials, preferences)
- * Uses sessionStorage for temporary session data (tokens, cache)
+ * Uses localStorage for persistent storage (profiles, preferences)
+ * Uses sessionStorage for temporary session data (active tokens, cache)
+ *
+ * Profile shape:
+ *  {
+ *    id:          string,
+ *    name:        string,          // user-facing label
+ *    service:     'spotify' | 'qobuz',
+ *    authType:    'oauth' | 'credentials' | 'mock',
+ *    credentials: { appId, appSecret } | null,   // Qobuz / mock
+ *    tokens:      { accessToken, refreshToken, expiresAt } | null,  // OAuth
+ *    createdAt:   ISO string | null
+ *  }
  */
 
+import { MOCK_SPOTIFY_CREDENTIALS } from '../data/mockSpotifyData';
+import { MOCK_SPOTIFY_CREDENTIALS_2 } from '../data/mockSpotifyData2';
+
+// Built-in test profiles — always available in dropdowns, never persisted
+const MOCK_PROFILES = [
+  {
+    id: 'mock_spotify_1',
+    name: 'Test Account 1',
+    service: 'spotify',
+    authType: 'mock',
+    credentials: MOCK_SPOTIFY_CREDENTIALS,
+    tokens: null,
+    createdAt: null,
+    isMock: true,
+  },
+  {
+    id: 'mock_spotify_2',
+    name: 'Test Account 2',
+    service: 'spotify',
+    authType: 'mock',
+    credentials: MOCK_SPOTIFY_CREDENTIALS_2,
+    tokens: null,
+    createdAt: null,
+    isMock: true,
+  },
+];
+
 const STORAGE_KEYS = {
-  // Persistent storage (localStorage)
-  CREDENTIAL_PROFILES: 'credential_profiles', // Stores Qobuz profiles (Spotify uses PKCE OAuth)
-  QOBUZ_APP_ID: 'qobuz_app_id',
-  QOBUZ_APP_SECRET: 'qobuz_app_secret',
-  USER_PREFERENCES: 'user_preferences',
+  CREDENTIAL_PROFILES: 'credential_profiles',
+  USER_PREFERENCES:    'user_preferences',
 
-  // Session storage (sessionStorage) - with pane support (left/right)
-  SPOTIFY_ACCESS_TOKEN: 'spotify_access_token',
+  // Session — pane-specific via getPaneKey()
+  SPOTIFY_ACCESS_TOKEN:  'spotify_access_token',
   SPOTIFY_REFRESH_TOKEN: 'spotify_refresh_token',
-  SPOTIFY_TOKEN_EXPIRY: 'spotify_token_expiry',
-  SPOTIFY_PANE_USER: 'spotify_pane_user', // cached user profile per pane
-  QOBUZ_ACCESS_TOKEN: 'qobuz_access_token',
+  SPOTIFY_TOKEN_EXPIRY:  'spotify_token_expiry',
+  SPOTIFY_PANE_USER:     'spotify_pane_user',
+  QOBUZ_ACCESS_TOKEN:    'qobuz_access_token',
   QOBUZ_USER_AUTH_TOKEN: 'qobuz_user_auth_token',
-  LIBRARY_CACHE: 'library_cache',
-  TRANSFER_STATE: 'transfer_state'
+  LIBRARY_CACHE:         'library_cache',
+  TRANSFER_STATE:        'transfer_state',
 };
 
-// Helper to create pane-specific keys
-const getPaneKey = (baseKey, pane) => {
-  return pane ? `${baseKey}_${pane}` : baseKey;
-};
+const getPaneKey = (baseKey, pane) => (pane ? `${baseKey}_${pane}` : baseKey);
 
 class StorageService {
-  // ========== Qobuz Credentials ==========
-
-  setQobuzCredentials(appId, appSecret) {
-    localStorage.setItem(STORAGE_KEYS.QOBUZ_APP_ID, appId);
-    localStorage.setItem(STORAGE_KEYS.QOBUZ_APP_SECRET, appSecret);
-  }
-
-  getQobuzCredentials() {
-    return {
-      appId: localStorage.getItem(STORAGE_KEYS.QOBUZ_APP_ID),
-      appSecret: localStorage.getItem(STORAGE_KEYS.QOBUZ_APP_SECRET)
-    };
-  }
-
-  hasQobuzCredentials() {
-    const { appId, appSecret } = this.getQobuzCredentials();
-    return !!(appId && appSecret);
-  }
-
-  clearQobuzCredentials() {
-    localStorage.removeItem(STORAGE_KEYS.QOBUZ_APP_ID);
-    localStorage.removeItem(STORAGE_KEYS.QOBUZ_APP_SECRET);
-    this.clearQobuzTokens();
-  }
-
   // ========== Credential Profiles ==========
 
   /**
-   * Get all credential profiles
-   * @returns {Array} Array of profile objects {id, name, service, credentials}
+   * Return all user-saved profiles plus the built-in mock profiles.
    */
   getProfiles() {
-    const profiles = localStorage.getItem(STORAGE_KEYS.CREDENTIAL_PROFILES);
-    return profiles ? JSON.parse(profiles) : [];
+    const raw = localStorage.getItem(STORAGE_KEYS.CREDENTIAL_PROFILES);
+    const saved = raw ? JSON.parse(raw) : [];
+    return [...saved, ...MOCK_PROFILES];
+  }
+
+  /** Return only the user-saved profiles (no mock built-ins). */
+  _getSavedProfiles() {
+    const raw = localStorage.getItem(STORAGE_KEYS.CREDENTIAL_PROFILES);
+    return raw ? JSON.parse(raw) : [];
   }
 
   /**
-   * Save a new credential profile
-   * @param {string} name - Profile name (e.g., "Work Account")
-   * @param {string} service - Service type ("spotify" or "qobuz")
-   * @param {object} credentials - Credentials object {clientId, clientSecret} or {appId, appSecret}
+   * Save a new profile.
+   * @param {string} name
+   * @param {string} service  - 'spotify' | 'qobuz'
+   * @param {object} authData - { authType, credentials?, tokens? }
    * @returns {object} The created profile
    */
-  saveProfile(name, service, credentials) {
-    const profiles = this.getProfiles();
-    const newProfile = {
-      id: Date.now().toString(),
+  saveProfile(name, service, authData) {
+    const profiles = this._getSavedProfiles();
+    const profile = {
+      id:          Date.now().toString(),
       name,
       service,
-      credentials,
-      createdAt: new Date().toISOString()
+      authType:    authData.authType    || 'credentials',
+      credentials: authData.credentials || null,
+      tokens:      authData.tokens      || null,
+      createdAt:   new Date().toISOString(),
     };
-    profiles.push(newProfile);
+    profiles.push(profile);
     localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(profiles));
-    return newProfile;
+    return profile;
   }
 
-  /**
-   * Get a specific profile by ID
-   * @param {string} profileId - Profile ID
-   * @returns {object|null} Profile object or null
-   */
   getProfile(profileId) {
-    const profiles = this.getProfiles();
-    return profiles.find(p => p.id === profileId) || null;
+    return this.getProfiles().find((p) => p.id === profileId) || null;
   }
 
-  /**
-   * Delete a profile
-   * @param {string} profileId - Profile ID to delete
-   */
   deleteProfile(profileId) {
-    const profiles = this.getProfiles();
-    const filtered = profiles.filter(p => p.id !== profileId);
-    localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(filtered));
+    const profiles = this._getSavedProfiles().filter((p) => p.id !== profileId);
+    localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(profiles));
   }
 
   /**
-   * Update an existing profile
-   * @param {string} profileId - Profile ID
-   * @param {object} updates - Fields to update {name, credentials}
+   * Update the OAuth tokens stored inside a profile (e.g. after a refresh).
+   * Only applies to user-saved profiles (not mock built-ins).
    */
-  updateProfile(profileId, updates) {
-    const profiles = this.getProfiles();
-    const index = profiles.findIndex(p => p.id === profileId);
-    if (index !== -1) {
-      profiles[index] = { ...profiles[index], ...updates };
+  updateProfileTokens(profileId, tokens) {
+    const profiles = this._getSavedProfiles();
+    const idx = profiles.findIndex((p) => p.id === profileId);
+    if (idx !== -1) {
+      profiles[idx].tokens = tokens;
       localStorage.setItem(STORAGE_KEYS.CREDENTIAL_PROFILES, JSON.stringify(profiles));
     }
   }
 
-  /**
-   * Set active profile for a pane (temporary - for current session)
-   * This is used to remember which profile is loaded in each pane
-   * @param {string} pane - 'left' or 'right'
-   * @param {string} profileId - Profile ID
-   */
+  // ========== Active Pane Profile ==========
+
   setActiveProfile(pane, profileId) {
     sessionStorage.setItem(`active_profile_${pane}`, profileId);
   }
 
-  /**
-   * Get active profile for a pane
-   * @param {string} pane - 'left' or 'right'
-   * @returns {string|null} Profile ID or null
-   */
   getActiveProfile(pane) {
     return sessionStorage.getItem(`active_profile_${pane}`);
   }
 
-  /**
-   * Clear active profile for a pane
-   * @param {string} pane - 'left' or 'right'
-   */
   clearActiveProfile(pane) {
     sessionStorage.removeItem(`active_profile_${pane}`);
   }
 
-  // ========== Spotify Tokens (Session) ==========
+  // ========== Spotify Tokens (Session, per-pane) ==========
 
   setSpotifyTokens(accessToken, refreshToken, expiresIn, pane = null) {
-    const expiryTime = Date.now() + (expiresIn * 1000);
-    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane), accessToken);
+    const expiryTime = Date.now() + expiresIn * 1000;
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN,  pane), accessToken);
     if (refreshToken) {
       sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane), refreshToken);
     }
-    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane), expiryTime.toString());
+    sessionStorage.setItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY,   pane), expiryTime.toString());
   }
 
   getSpotifyTokens(pane = null) {
     return {
-      accessToken: sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane)),
+      accessToken:  sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN,  pane)),
       refreshToken: sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane)),
-      expiryTime: parseInt(sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane)) || '0')
+      expiryTime:   parseInt(sessionStorage.getItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane)) || '0'),
     };
   }
 
@@ -171,10 +161,10 @@ class StorageService {
   }
 
   clearSpotifyTokens(pane = null) {
-    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN, pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_ACCESS_TOKEN,  pane));
     sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_REFRESH_TOKEN, pane));
-    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY, pane));
-    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_PANE_USER, pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_TOKEN_EXPIRY,  pane));
+    sessionStorage.removeItem(getPaneKey(STORAGE_KEYS.SPOTIFY_PANE_USER,     pane));
   }
 
   setCachedSpotifyUser(user, pane = null) {
@@ -197,8 +187,8 @@ class StorageService {
 
   getQobuzTokens() {
     return {
-      accessToken: sessionStorage.getItem(STORAGE_KEYS.QOBUZ_ACCESS_TOKEN),
-      userAuthToken: sessionStorage.getItem(STORAGE_KEYS.QOBUZ_USER_AUTH_TOKEN)
+      accessToken:   sessionStorage.getItem(STORAGE_KEYS.QOBUZ_ACCESS_TOKEN),
+      userAuthToken: sessionStorage.getItem(STORAGE_KEYS.QOBUZ_USER_AUTH_TOKEN),
     };
   }
 
@@ -209,40 +199,37 @@ class StorageService {
 
   // ========== User Preferences ==========
 
-  setUserPreferences(preferences) {
-    localStorage.setItem(STORAGE_KEYS.USER_PREFERENCES, JSON.stringify(preferences));
+  setUserPreferences(prefs) {
+    localStorage.setItem(STORAGE_KEYS.USER_PREFERENCES, JSON.stringify(prefs));
   }
 
   getUserPreferences() {
-    const prefs = localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES);
-    return prefs ? JSON.parse(prefs) : { theme: 'dark' };
+    const raw = localStorage.getItem(STORAGE_KEYS.USER_PREFERENCES);
+    return raw ? JSON.parse(raw) : { theme: 'dark' };
   }
 
-  // ========== Cache Management ==========
+  // ========== Library Cache ==========
 
   setLibraryCache(service, data) {
-    const cache = this.getLibraryCache() || {};
-    cache[service] = {
-      data,
-      timestamp: Date.now()
-    };
+    const cache = this._getLibraryCacheAll() || {};
+    cache[service] = { data, timestamp: Date.now() };
     sessionStorage.setItem(STORAGE_KEYS.LIBRARY_CACHE, JSON.stringify(cache));
   }
 
-  getLibraryCache(service) {
-    const cache = sessionStorage.getItem(STORAGE_KEYS.LIBRARY_CACHE);
-    if (!cache) return null;
+  _getLibraryCacheAll() {
+    const raw = sessionStorage.getItem(STORAGE_KEYS.LIBRARY_CACHE);
+    return raw ? JSON.parse(raw) : null;
+  }
 
-    const parsed = JSON.parse(cache);
-    if (service) {
-      return parsed[service]?.data || null;
-    }
-    return parsed;
+  getLibraryCache(service) {
+    const cache = this._getLibraryCacheAll();
+    if (!cache) return null;
+    return service ? (cache[service]?.data || null) : cache;
   }
 
   clearLibraryCache(service) {
     if (service) {
-      const cache = this.getLibraryCache();
+      const cache = this._getLibraryCacheAll();
       if (cache) {
         delete cache[service];
         sessionStorage.setItem(STORAGE_KEYS.LIBRARY_CACHE, JSON.stringify(cache));
@@ -252,23 +239,18 @@ class StorageService {
     }
   }
 
-  // ========== Clear All Data ==========
+  // ========== Clear All ==========
 
   clearAllData() {
-    // Clear all localStorage
-    Object.values(STORAGE_KEYS).forEach(key => {
-      localStorage.removeItem(key);
-      sessionStorage.removeItem(key);
+    Object.values(STORAGE_KEYS).forEach((k) => {
+      localStorage.removeItem(k);
+      sessionStorage.removeItem(k);
     });
   }
 
   clearAllSessionData() {
-    // Clear only sessionStorage
-    Object.values(STORAGE_KEYS).forEach(key => {
-      sessionStorage.removeItem(key);
-    });
+    Object.values(STORAGE_KEYS).forEach((k) => sessionStorage.removeItem(k));
   }
 }
 
-// Export singleton instance
 export default new StorageService();

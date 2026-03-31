@@ -4,8 +4,10 @@ import storageService from '../../services/storage';
 
 /**
  * Handles the Spotify OAuth PKCE callback.
- * Exchanges the authorization code for tokens, stores them, then
- * navigates back to the main app (clearing the ?code=... from the URL).
+ *
+ * - setup mode:  saves a new OAuth profile with the returned tokens,
+ *                then returns to the main app.
+ * - reauth mode: updates an existing profile's tokens.
  */
 const SpotifyCallback = () => {
   const [status, setStatus] = useState('Completing Spotify login...');
@@ -19,26 +21,36 @@ const SpotifyCallback = () => {
         setError(`Spotify denied access: ${oauthError}`);
         return;
       }
-
       if (!code || !state) {
         setError('Invalid callback — missing authorization code.');
         return;
       }
 
       try {
-        const { pane, accessToken, refreshToken, expiresIn } =
+        const { mode, profileName, profileId, accessToken, refreshToken, expiresIn } =
           await spotifyAuth.handleCallback(code, state);
 
-        storageService.setSpotifyTokens(accessToken, refreshToken, expiresIn, pane);
-        storageService.setActiveProfile(pane, 'spotify-oauth');
+        const tokens = {
+          accessToken,
+          refreshToken,
+          expiresAt: Date.now() + expiresIn * 1000,
+        };
 
-        setStatus('Login successful! Redirecting...');
+        if (mode === 'setup') {
+          // Create a new saved profile with the OAuth tokens
+          storageService.saveProfile(profileName || 'Spotify Account', 'spotify', {
+            authType: 'oauth',
+            tokens,
+          });
+        } else if (mode === 'reauth' && profileId) {
+          // Refresh tokens for an existing profile
+          storageService.updateProfileTokens(profileId, tokens);
+        }
 
-        // Clean the callback params from the URL and go back to the main app
-        const cleanUrl = window.location.origin + window.location.pathname.replace('/callback', '') || '/';
-        window.history.replaceState({}, document.title, cleanUrl || '/');
+        // Notify pane dropdowns
+        window.dispatchEvent(new Event('profilesUpdated'));
+        setStatus('Account added! Redirecting...');
 
-        // Small delay so the user sees the success message
         setTimeout(() => {
           window.location.href = window.location.origin;
         }, 800);
@@ -59,7 +71,7 @@ const SpotifyCallback = () => {
         {error ? (
           <>
             <h2 className="text-xl font-semibold text-red-400 mb-3">Login Failed</h2>
-            <p className="text-gray-300 mb-6">{error}</p>
+            <p className="text-gray-300 mb-6 text-sm">{error}</p>
             <button
               onClick={() => (window.location.href = window.location.origin)}
               className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded transition-colors"
@@ -69,7 +81,7 @@ const SpotifyCallback = () => {
           </>
         ) : (
           <>
-            <h2 className="text-xl font-semibold text-gray-100 mb-3">{status}</h2>
+            <h2 className="text-xl font-semibold text-gray-100 mb-4">{status}</h2>
             <div className="flex justify-center">
               <div className="w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin" />
             </div>
