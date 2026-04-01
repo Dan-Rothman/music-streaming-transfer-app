@@ -11,7 +11,12 @@
  */
 
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || '';
-const REDIRECT_URI = `${window.location.origin}/callback`;
+// Spotify no longer allows 'localhost' as a redirect URI (enforced April 2025).
+// For local dev, use the explicit loopback IP 127.0.0.1 instead.
+// In production this resolves to the real origin automatically.
+const REDIRECT_URI = import.meta.env.DEV
+  ? `http://127.0.0.1:${window.location.port}/callback`
+  : `${window.location.origin}/callback`;
 const AUTH_ENDPOINT = 'https://accounts.spotify.com/authorize';
 const TOKEN_ENDPOINT = 'https://accounts.spotify.com/api/token';
 
