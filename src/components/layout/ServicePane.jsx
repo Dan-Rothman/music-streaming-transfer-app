@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { FaSpotify, FaHeart, FaList, FaCheckCircle } from 'react-icons/fa';
 import { createSpotifyService } from '../../services/spotifyService';
 import storageService from '../../services/storage';
@@ -18,6 +18,7 @@ const ServicePane = ({ side = 'left' }) => {
   const [error, setError] = useState('');
   const [lastClickedIndex, setLastClickedIndex] = useState(null);
   const [connectedUser, setConnectedUser] = useState(null);
+  const disconnectedRef = useRef(false);
 
   // ---------------------------------------------------------------------------
   // Load profiles + restore session on mount
@@ -127,6 +128,7 @@ const ServicePane = ({ side = 'left' }) => {
     }
 
     storageService.setActiveProfile(side, selectedProfileId);
+    disconnectedRef.current = false;
     setIsConnecting(true);
     setError('');
 
@@ -154,15 +156,23 @@ const ServicePane = ({ side = 'left' }) => {
   };
 
   const loadSpotifyData = async () => {
-    const profile = await spotifyService.getUserProfile();
-    setConnectedUser(profile);
+    try {
+      const profile = await spotifyService.getUserProfile();
+      if (disconnectedRef.current) return;
+      setConnectedUser(profile);
 
-    const allSongs = await spotifyService.getAllSongs();
-    setSongs(allSongs);
-    setFilteredSongs(allSongs);
+      const allSongs = await spotifyService.getAllSongs();
+      if (disconnectedRef.current) return;
+      setSongs(allSongs);
+      setFilteredSongs(allSongs);
 
-    if (spotifyService.isMockMode()) {
-      console.log('📊 Mock Spotify Stats:', spotifyService.getStats());
+      if (spotifyService.isMockMode()) {
+        console.log('📊 Mock Spotify Stats:', spotifyService.getStats());
+      }
+    } catch (err) {
+      if (disconnectedRef.current) return;
+      setError('Failed to load songs: ' + err.message);
+      console.error('Error loading songs:', err);
     }
   };
 
@@ -171,6 +181,7 @@ const ServicePane = ({ side = 'left' }) => {
   // ---------------------------------------------------------------------------
 
   const handleDisconnect = () => {
+    disconnectedRef.current = true;
     spotifyService.disconnect();
     storageService.clearActiveProfile(side);
     setIsConnected(false);
